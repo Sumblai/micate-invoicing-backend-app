@@ -1,0 +1,1 @@
+{"version":3,"file":"invalid-reset-token.exception.js","sourceRoot":"","sources":["../../../../../src/modules/auth/domain/exceptions/invalid-reset-token.exception.ts"],"names":[],"mappings":";;;AAAA,gGAAyF;AAEzF,MAAa,0BAA2B,SAAQ,qCAAe;IACpD,IAAI,GAAG,eAAe,CAAC;IAEhC;QACE,KAAK,CAAC,2CAA2C,CAAC,CAAC;IACrD,CAAC;CACF;AAND,gEAMC"}

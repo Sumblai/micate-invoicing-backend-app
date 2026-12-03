@@ -1,0 +1,33 @@
+import { AuthenticationContext } from '@nestjs/authentication';
+import type { UseCase } from '../../../../../core/application/use-case.js';
+import type { ClockPort } from '../../../../../core/application/ports/clock.port.js';
+import type { IdGeneratorPort } from '../../../../../core/application/ports/id-generator.port.js';
+import type { OutboxPort } from '../../../../../core/application/ports/outbox.port.js';
+import type { UnitOfWorkPort } from '../../../../../core/application/ports/unit-of-work.port.js';
+import { FindCompanyUseCase } from '../../../../company/application/use-cases/find-company/find-company.use-case.js';
+import { FindSaleByIdUseCase } from '../../../../sales/application/use-cases/find-sale-by-id/find-sale-by-id.use-case.js';
+import { type AgtGateway } from '../../interfaces/agt-gateway.interface.js';
+import { type DocumentSigner } from '../../interfaces/generator-ports.interface.js';
+import { FiscalDocument } from '../../../domain/entities/fiscal-document.entity.js';
+import { type FiscalDocumentRepository, type FiscalSeriesRepository } from '../../../domain/repositories/fiscal-document.repository.js';
+import { DocumentHashService } from '../../../domain/services/document-hash.service.js';
+import { TaxCalculatorService } from '../../../domain/services/tax-calculator.domain.service.js';
+import type { IssueDocumentInput } from './issue-document.input.js';
+export declare class IssueDocumentUseCase implements UseCase<IssueDocumentInput, FiscalDocument> {
+    private readonly documents;
+    private readonly series;
+    private readonly signer;
+    private readonly agt;
+    private readonly unitOfWork;
+    private readonly outbox;
+    private readonly ids;
+    private readonly clock;
+    private readonly context;
+    private readonly taxCalculator;
+    private readonly documentHash;
+    private readonly findCompany;
+    private readonly findSaleById;
+    constructor(documents: FiscalDocumentRepository, series: FiscalSeriesRepository, signer: DocumentSigner, agt: AgtGateway, unitOfWork: UnitOfWorkPort, outbox: OutboxPort, ids: IdGeneratorPort, clock: ClockPort, context: AuthenticationContext, taxCalculator: TaxCalculatorService, documentHash: DocumentHashService, findCompany: FindCompanyUseCase, findSaleById: FindSaleByIdUseCase);
+    execute(input: IssueDocumentInput): Promise<FiscalDocument>;
+    private ensureAgtNotBlocked;
+}

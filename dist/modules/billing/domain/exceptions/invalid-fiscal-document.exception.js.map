@@ -1,0 +1,1 @@
+{"version":3,"file":"invalid-fiscal-document.exception.js","sourceRoot":"","sources":["../../../../../src/modules/billing/domain/exceptions/invalid-fiscal-document.exception.ts"],"names":[],"mappings":";;;AAAA,gGAAyF;AAEzF,MAAa,8BAA+B,SAAQ,qCAAe;IACxD,IAAI,GAAG,yBAAyB,CAAC;IAE1C,YAAY,OAAe;QACzB,KAAK,CAAC,OAAO,CAAC,CAAC;IACjB,CAAC;CACF;AAND,wEAMC"}

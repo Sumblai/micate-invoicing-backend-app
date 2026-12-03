@@ -1,0 +1,1 @@
+{"version":3,"file":"series-exhausted.exception.js","sourceRoot":"","sources":["../../../../../src/modules/billing/domain/exceptions/series-exhausted.exception.ts"],"names":[],"mappings":";;;AAAA,gGAAyF;AAEzF,MAAa,wBAAyB,SAAQ,qCAAe;IAClD,IAAI,GAAG,kBAAkB,CAAC;IAEnC,YAAY,UAAkB;QAC5B,KAAK,CAAC,YAAY,UAAU,4BAA4B,CAAC,CAAC;IAC5D,CAAC;CACF;AAND,4DAMC"}

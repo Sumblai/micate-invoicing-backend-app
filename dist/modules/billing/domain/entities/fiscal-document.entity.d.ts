@@ -1,0 +1,82 @@
+import { AggregateRoot } from '../../../../core/domain/aggregate-root.base.js';
+import { AgtDocumentStatus, DocumentStatus, IssuanceMode } from '../enums/document-type.enum.js';
+import { DocumentNo } from '../value-objects/document-no.vo.js';
+export interface FiscalDocumentLineProps {
+    lineNumber: number;
+    productCode: string;
+    description: string;
+    quantity: number;
+    unitPrice: number;
+    taxType: string;
+    taxPercentage: number;
+    taxExemptionCode: string | null;
+    taxExemptionReason: string | null;
+    discountAmount: number;
+    netAmount: number;
+    taxAmount: number;
+}
+export interface FiscalDocumentProps {
+    seriesId: string;
+    documentType: string;
+    documentNo: DocumentNo;
+    documentStatus: DocumentStatus;
+    rejectedDocumentNo: string | null;
+    saleId: string | null;
+    companyId: string;
+    establishmentNumber: string;
+    customerTaxID: string;
+    customerCountry: string;
+    customerName: string;
+    documentDate: Date;
+    lines: FiscalDocumentLineProps[];
+    netTotal: number;
+    taxPayable: number;
+    grossTotal: number;
+    reason: string | null;
+    referenceDocumentNo: string | null;
+    previousHash: string | null;
+    hash: string;
+    jwsDocumentSignature: string;
+    issuanceMode: IssuanceMode;
+    submissionUuid: string | null;
+    requestId: string | null;
+    agtStatus: AgtDocumentStatus;
+    agtError: string | null;
+    issuedAt: Date;
+    submittedAt: Date | null;
+    validatedAt: Date | null;
+}
+export declare class FiscalDocument extends AggregateRoot {
+    private props;
+    private readonly _id;
+    private constructor();
+    static issue(input: {
+        id: string;
+        seriesId: string;
+        documentType: string;
+        documentNo: DocumentNo;
+        saleId?: string | null;
+        companyId: string;
+        establishmentNumber: string;
+        customerTaxID: string;
+        customerCountry: string;
+        customerName: string;
+        documentDate: Date;
+        lines: FiscalDocumentLineProps[];
+        netTotal: number;
+        taxPayable: number;
+        grossTotal: number;
+        reason?: string | null;
+        referenceDocumentNo?: string | null;
+        previousHash: string | null;
+        hash: string;
+        jwsDocumentSignature: string;
+        issuanceMode: IssuanceMode;
+    }): FiscalDocument;
+    static rehydrate(props: FiscalDocumentProps, id: string): FiscalDocument;
+    markSubmitted(submissionUuid: string, requestId: string): void;
+    markValidationResult(status: 'V' | 'I' | 'P', error?: string): void;
+    markSubmissionFailed(error: string): void;
+    get id(): string;
+    get state(): Readonly<FiscalDocumentProps>;
+}

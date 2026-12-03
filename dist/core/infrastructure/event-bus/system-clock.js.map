@@ -1,0 +1,1 @@
+{"version":3,"file":"system-clock.js","sourceRoot":"","sources":["../../../../src/core/infrastructure/event-bus/system-clock.ts"],"names":[],"mappings":";;;;;;;;;AAAA,2CAA4C;AAKrC,IAAM,WAAW,GAAjB,MAAM,WAAW;IACtB,GAAG;QACD,OAAO,IAAI,IAAI,EAAE,CAAC;IACpB,CAAC;CACF,CAAA;AAJY,kCAAW;sBAAX,WAAW;IADvB,IAAA,mBAAU,GAAE;GACA,WAAW,CAIvB"}

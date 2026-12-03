@@ -1,13 +1,356 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
   provider = "prisma-client"
-  output   = "../generated/prisma"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+/// Transactional Outbox — eventos de domínio gravados na mesma transacção
+/// do agregado e publicados de forma assíncrona pelo OutboxProcessor.
+model OutboxEvent {
+  id            String    @id @default(uuid())
+  eventType     String    @map("event_type")
+  aggregateType String    @map("aggregate_type")
+  aggregateId   String    @map("aggregate_id")
+  payload       Json
+  occurredOn    DateTime  @default(now()) @map("occurred_on")
+  publishedOn   DateTime? @map("published_on")
+  attempts      Int       @default(0)
+  lastError     String?   @map("last_error")
+
+  @@index([publishedOn, occurredOn])
+  @@map("outbox_events")
+}
+
+/// Perfis de utilizador (RBAC) — a lista de permissões define o que o
+/// utilizador pode fazer (ex.: "users:manage", "company:manage").
+model Profile {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  permissions Json
+  createdAt   DateTime @default(now()) @map("created_at")
+  users       User[]
+
+  @@map("profiles")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  companyId    String   @map("company_id")
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  profileId    String   @map("profile_id")
+  profile      Profile  @relation(fields: [profileId], references: [id])
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @default(now()) @map("updated_at")
+  passwordResets PasswordReset[]
+
+  @@map("users")
+}
+
+/// Tokens de recuperação de palavra-passe (guardados como hash SHA-256).
+model PasswordReset {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("password_resets")
+}
+
+/// Dados fiscais da empresa (art. 10.º do DP 71/25).
+model Company {
+  id             String          @id @default(uuid())
+  name           String
+  vatNumber      String          @unique @map("vat_number")
+  vatRegime      String          @map("vat_regime")
+  address        String
+  phone          String?
+  email          String?
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @default(now()) @map("updated_at")
+  establishments Establishment[]
+
+  @@map("companies")
+}
+
+/// Estabelecimentos registados na AGT (art. 24.º do DP 71/25).
+/// `code` corresponde ao establishmentNumber dos serviços da AGT.
+model Establishment {
+  id        String   @id @default(uuid())
+  companyId String   @map("company_id")
+  company   Company  @relation(fields: [companyId], references: [id])
+  code      String
+  name      String
+  address   String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, code])
+  @@map("establishments")
+}
+
+/// Trilho de auditoria — histórico de actividades (art. 22.º do DP 71/25).
+model AuditLog {
+  id        String   @id @default(uuid())
+  companyId String?  @map("company_id")
+  userId    String?  @map("user_id")
+  action    String
+  resource  String
+  details   Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ---------------------------------------------------------------------------
+// Fase 4 — Catálogo de produtos e stock
+// ---------------------------------------------------------------------------
+
+/// Categorias de produtos.
+model Category {
+  id          String    @id @default(uuid())
+  companyId   String    @map("company_id")
+  name        String
+  description String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  products    Product[]
+
+  @@unique([companyId, name])
+  @@map("categories")
+}
+
+/// Produtos (alinhado com o SAF-T(AO): ProductCode, ProductType, UnitOfMeasure).
+model Product {
+  id            String    @id @default(uuid())
+  companyId     String    @map("company_id")
+  code          String
+  name          String
+  description   String?
+  barcode       String?
+  productType   String    @map("product_type")
+  unitOfMeasure String    @map("unit_of_measure")
+  categoryId    String?   @map("category_id")
+  category      Category? @relation(fields: [categoryId], references: [id])
+  purchasePrice Decimal   @map("purchase_price") @db.Decimal(14, 2)
+  salePrice     Decimal   @map("sale_price") @db.Decimal(14, 2)
+  active        Boolean   @default(true)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @default(now()) @map("updated_at")
+  stockItem     StockItem?
+  movements     StockMovement[]
+
+  @@unique([companyId, code])
+  @@unique([companyId, barcode])
+  @@map("products")
+}
+
+/// Posição de stock por produto (stock actual + mínimo para alertas).
+model StockItem {
+  id          String   @id @default(uuid())
+  companyId   String   @map("company_id")
+  productId   String   @unique @map("product_id")
+  product     Product  @relation(fields: [productId], references: [id])
+  quantity    Decimal  @default(0) @db.Decimal(14, 3)
+  minQuantity Decimal  @default(0) @map("min_quantity") @db.Decimal(14, 3)
+  updatedAt   DateTime @default(now()) @map("updated_at")
+
+  @@map("stock_items")
+}
+
+/// Histórico de movimentações de stock (imutável — rastreabilidade).
+model StockMovement {
+  id          String   @id @default(uuid())
+  companyId   String   @map("company_id")
+  productId   String   @map("product_id")
+  product     Product  @relation(fields: [productId], references: [id])
+  type        String
+  quantity    Decimal  @db.Decimal(14, 3)
+  reason      String?
+  /// Referência da origem (ex.: saleId) — rastreabilidade e idempotência.
+  referenceId String?  @map("reference_id")
+  userId      String?  @map("user_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([referenceId, productId, type])
+  @@index([productId, createdAt])
+  @@map("stock_movements")
+}
+
+// ---------------------------------------------------------------------------
+// Fase 5 — Vendas e ponto de venda (POS)
+// ---------------------------------------------------------------------------
+
+/// Venda (POS) — cabeçalho com totais e pagamento.
+model Sale {
+  id            String     @id @default(uuid())
+  companyId     String     @map("company_id")
+  number        Int        @unique @default(autoincrement())
+  operatorId    String     @map("operator_id")
+  customerId    String?    @map("customer_id")
+  status        String     @default("COMPLETED")
+  subtotal      Decimal    @db.Decimal(14, 2)
+  discountTotal Decimal    @default(0) @map("discount_total") @db.Decimal(14, 2)
+  total         Decimal    @db.Decimal(14, 2)
+  paymentMethod String     @map("payment_method")
+  amountPaid    Decimal    @map("amount_paid") @db.Decimal(14, 2)
+  changeGiven   Decimal    @default(0) @map("change_given") @db.Decimal(14, 2)
+  createdAt     DateTime   @default(now()) @map("created_at")
+  lines         SaleLine[]
+
+  @@index([createdAt])
+  @@map("sales")
+}
+
+/// Linha de venda (imutável após a finalização).
+model SaleLine {
+  id                String  @id @default(uuid())
+  saleId            String  @map("sale_id")
+  sale              Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  productId         String  @map("product_id")
+  productCode       String  @map("product_code")
+  description       String
+  quantity          Decimal @db.Decimal(14, 3)
+  unitPrice         Decimal @map("unit_price") @db.Decimal(14, 2)
+  discountPercentage Decimal @default(0) @map("discount_percentage") @db.Decimal(5, 2)
+  lineTotal         Decimal @map("line_total") @db.Decimal(14, 2)
+
+  @@map("sale_lines")
+}
+
+// ---------------------------------------------------------------------------
+// Fase 6 — Motor de facturação e conformidade fiscal (AGT)
+// ---------------------------------------------------------------------------
+
+/// Série de numeração fiscal — gerada pela AGT (DE 683/25, art. 4.º).
+model FiscalSeries {
+  id                String   @id @default(uuid())
+  companyId         String   @map("company_id")
+  establishmentNumber String @map("establishment_number")
+  seriesYear        Int      @map("series_year")
+  documentType      String   @map("document_type")
+  /// Código da série atribuído pela AGT (ex.: "FT6325S2C"); "DEV-*" em desenvolvimento.
+  code              String
+  contingency       Boolean  @default(false) @map("contingency_indicator")
+  status            String   @default("ACTIVE")
+  nextNumber        Int      @default(1) @map("next_number")
+  createdAt         DateTime @default(now()) @map("created_at")
+  documents         FiscalDocument[]
+
+  @@unique([companyId, code])
+  @@map("fiscal_series")
+}
+
+/// Documento fiscal electrónico (Anexo I do DE 683/25) — imutável após emissão.
+model FiscalDocument {
+  id                  String   @id @default(uuid())
+  seriesId            String   @map("series_id")
+  series              FiscalSeries @relation(fields: [seriesId], references: [id])
+  documentType        String   @map("document_type")
+  documentNo          String   @unique @map("document_no")
+  /// N - normal; C - correcção de documento rejeitado pela AGT.
+  documentStatus      String   @default("N") @map("document_status")
+  rejectedDocumentNo  String?  @map("rejected_document_no")
+  saleId              String?  @unique @map("sale_id")
+  companyId           String   @map("company_id")
+  establishmentNumber String   @map("establishment_number")
+  customerTaxID       String   @map("customer_tax_id")
+  customerCountry     String   @map("customer_country")
+  customerName        String   @map("customer_name")
+  documentDate        DateTime @map("document_date")
+  netTotal            Decimal  @map("net_total") @db.Decimal(14, 2)
+  taxPayable          Decimal  @map("tax_payable") @db.Decimal(14, 2)
+  grossTotal          Decimal  @map("gross_total") @db.Decimal(14, 2)
+  /// NC/ND: motivo e documento de referência (art. 8.º do DP 71/25).
+  reason              String?
+  referenceDocumentNo String?  @map("reference_document_no")
+  /// Encadeamento e integridade: hash do documento anterior.
+  previousHash        String?  @map("previous_hash")
+  hash                String
+  jwsDocumentSignature String  @map("jws_document_signature")
+  /// NORMAL | CONTINGENCY (art. 18.º do DP 71/25).
+  issuanceMode        String   @default("NORMAL") @map("issuance_mode")
+  submissionUuid      String?  @map("submission_uuid")
+  requestId           String?  @map("request_id")
+  /// PENDING | SUBMITTED | V | I | P (Anexo I do DE 683/25).
+  agtStatus           String   @default("PENDING") @map("agt_status")
+  agtError            String?  @map("agt_error")
+  issuedAt            DateTime @default(now()) @map("issued_at")
+  submittedAt         DateTime? @map("submitted_at")
+  validatedAt         DateTime? @map("validated_at")
+  lines               FiscalDocumentLine[]
+
+  @@index([agtStatus])
+  @@index([issuedAt])
+  @@map("fiscal_documents")
+}
+
+/// Linha de documento fiscal (imutável).
+model FiscalDocumentLine {
+  id                 String  @id @default(uuid())
+  documentId         String  @map("document_id")
+  document           FiscalDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  lineNumber         Int     @map("line_number")
+  productCode        String  @map("product_code")
+  description        String
+  quantity           Decimal @db.Decimal(14, 3)
+  unitPrice          Decimal @map("unit_price") @db.Decimal(14, 2)
+  taxType            String  @default("IVA") @map("tax_type")
+  taxPercentage      Decimal @map("tax_percentage") @db.Decimal(5, 2)
+  taxExemptionCode   String? @map("tax_exemption_code")
+  taxExemptionReason String? @map("tax_exemption_reason")
+  discountAmount     Decimal @default(0) @map("discount_amount") @db.Decimal(14, 2)
+  netAmount          Decimal @map("net_amount") @db.Decimal(14, 2)
+  taxAmount          Decimal @map("tax_amount") @db.Decimal(14, 2)
+
+  @@map("fiscal_document_lines")
+}
+
+// ---------------------------------------------------------------------------
+// Fase 7 — Caixa e gestão financeira
+// ---------------------------------------------------------------------------
+
+/// Caixa (abertura/fecho por turno).
+model CashRegister {
+  id            String         @id @default(uuid())
+  companyId     String         @map("company_id")
+  status        String         @default("OPEN")
+  openedBy      String         @map("opened_by")
+  openedAt      DateTime       @default(now()) @map("opened_at")
+  openingAmount Decimal        @map("opening_amount") @db.Decimal(14, 2)
+  closingAmount Decimal?       @map("closing_amount") @db.Decimal(14, 2)
+  closedAt      DateTime?      @map("closed_at")
+  closedBy      String?        @map("closed_by")
+  movements     CashMovement[]
+
+  @@map("cash_registers")
+}
+
+/// Movimentação financeira do caixa (despesas, receitas, sangrias).
+model CashMovement {
+  id          String        @id @default(uuid())
+  companyId   String        @map("company_id")
+  registerId  String?       @map("register_id")
+  register    CashRegister? @relation(fields: [registerId], references: [id])
+  /// EXPENSE | REVENUE | CASH_IN | CASH_OUT | SALE_IN
+  kind        String
+  amount      Decimal       @db.Decimal(14, 2)
+  description String
+  /// Referência única (ex.: saleId) — rastreabilidade e idempotência.
+  referenceId String?       @unique @map("reference_id")
+  userId      String?       @map("user_id")
+  createdAt   DateTime      @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("cash_movements")
 }
