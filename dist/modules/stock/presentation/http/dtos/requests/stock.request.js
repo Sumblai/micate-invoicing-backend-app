@@ -26,6 +26,9 @@ __decorate([
 ], RegisterStockMovementDto.prototype, "productId", void 0);
 __decorate([
     (0, class_validator_1.IsEnum)(movement_type_enum_js_1.MovementType),
+    (0, class_validator_1.IsNotIn)([movement_type_enum_js_1.MovementType.SALE_OUT], {
+        message: 'A saída por venda (SALE_OUT) é gerada automaticamente pelo sistema e não pode ser registada manualmente',
+    }),
     __metadata("design:type", String)
 ], RegisterStockMovementDto.prototype, "type", void 0);
 __decorate([

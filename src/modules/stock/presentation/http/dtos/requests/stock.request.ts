@@ -1,5 +1,6 @@
 import {
   IsEnum,
+  IsNotIn,
   IsNumber,
   IsOptional,
   IsString,
@@ -15,6 +16,10 @@ export class RegisterStockMovementDto {
   productId!: string;
 
   @IsEnum(MovementType)
+  @IsNotIn([MovementType.SALE_OUT], {
+    message:
+      'A saída por venda (SALE_OUT) é gerada automaticamente pelo sistema e não pode ser registada manualmente',
+  })
   type!: MovementType;
 
   @IsNumber({ maxDecimalPlaces: 3 })
