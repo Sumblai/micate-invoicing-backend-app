@@ -246,8 +246,10 @@ export class IssueDocumentUseCase
 
       try {
         await this.unitOfWork.runInTransaction(async (ctx) => {
-          await this.documents.save(document, ctx);
+          // A série primeiro: quando é criada nesta emissão (fallback DEV),
+          // o documento depende dela via FK fiscal_documents_series_id_fkey.
           await this.series.save(fiscalSeries, ctx);
+          await this.documents.save(document, ctx);
           await this.outbox.record(document.pullDomainEvents(), ctx);
         });
         break;
