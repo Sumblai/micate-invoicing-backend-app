@@ -80,7 +80,16 @@ export class RequestFiscalSeriesUseCase
       });
       code = result.seriesCode;
     } catch (error: unknown) {
-      if (process.env['NODE_ENV'] === 'production') throw error;
+      // Só propaga a falha em produção QUANDO há credenciais AGT (aí as
+      // séries têm de ser oficiais). Sem credenciais, o modo de
+      // desenvolvimento é a única opção possível — inclusive em produção,
+      // durante a fase de homologação.
+      const hasAgtCredentials = Boolean(
+        process.env['AGT_USERNAME'] && process.env['AGT_PASSWORD'],
+      );
+      if (process.env['NODE_ENV'] === 'production' && hasAgtCredentials) {
+        throw error;
+      }
       fromAgt = false;
       // Sufixo da empresa: o código tem de ser único entre empresas —
       // o documentNo ("<tipo> <código>/<nº>") colide caso contrário.
