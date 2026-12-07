@@ -1,6 +1,8 @@
 # Fly.io — Micate backend
+# Região: Joanesburgo (jnb) — a mais próxima de Angola.
+# Alternativas: fra (Frankfurt) ou lhr (Londres).
 app = "micate-invoicing-backend-app"
-primary_region = "lis"
+primary_region = "jnb"
 
 [build]
 
