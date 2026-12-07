@@ -8,6 +8,7 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.SalesModule = void 0;
 const common_1 = require("@nestjs/common");
+const cash_module_js_1 = require("../cash/cash.module.js");
 const catalog_module_js_1 = require("../catalog/catalog.module.js");
 const stock_module_js_1 = require("../stock/stock.module.js");
 const cancel_sale_use_case_js_1 = require("./application/use-cases/cancel-sale/cancel-sale.use-case.js");
@@ -23,7 +24,7 @@ let SalesModule = class SalesModule {
 exports.SalesModule = SalesModule;
 exports.SalesModule = SalesModule = __decorate([
     (0, common_1.Module)({
-        imports: [catalog_module_js_1.CatalogModule, stock_module_js_1.StockModule],
+        imports: [catalog_module_js_1.CatalogModule, (0, common_1.forwardRef)(() => stock_module_js_1.StockModule), (0, common_1.forwardRef)(() => cash_module_js_1.CashModule)],
         controllers: [sales_controller_js_1.SalesController],
         providers: [
             register_sale_use_case_js_1.RegisterSaleUseCase,

@@ -18,8 +18,8 @@ class CashRegisterAlreadyOpenException extends domain_exception_js_1.DomainExcep
 exports.CashRegisterAlreadyOpenException = CashRegisterAlreadyOpenException;
 class CashRegisterNotOpenException extends domain_exception_js_1.DomainException {
     code = 'CASH_REGISTER_NOT_OPEN';
-    constructor() {
-        super('O caixa não está aberto');
+    constructor(message = 'O caixa não está aberto') {
+        super(message);
     }
 }
 exports.CashRegisterNotOpenException = CashRegisterNotOpenException;

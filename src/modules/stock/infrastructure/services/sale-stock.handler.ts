@@ -1,6 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import type { DomainEventMessage } from '../../../../core/application/ports/event-bus.port.js';
+import {
+  SALE_REPOSITORY,
+  type SaleRepository,
+} from '../../../sales/domain/repositories/sale.repository.js';
 import { RegisterStockMovementUseCase } from '../../application/use-cases/register-stock-movement/register-stock-movement.use-case.js';
 import { MovementType } from '../../domain/enums/movement-type.enum.js';
 
@@ -30,21 +34,42 @@ export class SaleStockHandler {
 
   constructor(
     private readonly registerStockMovement: RegisterStockMovementUseCase,
+    @Inject(SALE_REPOSITORY) private readonly sales: SaleRepository,
   ) {}
 
   @OnEvent('SaleRegistered')
-  onSaleRegistered(event: DomainEventMessage): void {
-    this.applyLines(event, MovementType.SALE_OUT, `Venda ${event.aggregateId}`);
+  async onSaleRegistered(event: DomainEventMessage): Promise<void> {
+    const label = await this.saleLabel(event);
+    this.applyLines(event, MovementType.SALE_OUT, `Venda ${label}`);
   }
 
   @OnEvent('SaleCancelled')
-  onSaleCancelled(event: DomainEventMessage): void {
+  async onSaleCancelled(event: DomainEventMessage): Promise<void> {
+    const label = await this.saleLabel(event);
     this.applyLines(
       event,
       MovementType.RETURN_IN,
-      `Cancelamento da venda ${event.aggregateId}`,
+      `Cancelamento da venda ${label}`,
       `${event.aggregateId}:cancel`,
     );
+  }
+
+  /** Rótulo legível da venda: "#12" (número) ou o id, se não for possível resolver. */
+  private async saleLabel(event: DomainEventMessage): Promise<string> {
+    const payload = event.payload as SaleEventPayload;
+    try {
+      const sale = await this.sales.findById(
+        event.aggregateId,
+        payload.companyId,
+      );
+      if (sale) return `#${sale.state.number}`;
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `Não foi possível resolver o número da venda ${event.aggregateId}: ${message}`,
+      );
+    }
+    return event.aggregateId;
   }
 
   private applyLines(

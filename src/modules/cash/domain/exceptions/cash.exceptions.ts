@@ -19,8 +19,8 @@ export class CashRegisterAlreadyOpenException extends DomainException {
 export class CashRegisterNotOpenException extends DomainException {
   readonly code = 'CASH_REGISTER_NOT_OPEN';
 
-  constructor() {
-    super('O caixa não está aberto');
+  constructor(message = 'O caixa não está aberto') {
+    super(message);
   }
 }
 

@@ -43,6 +43,11 @@ let RequestFiscalSeriesUseCase = RequestFiscalSeriesUseCase_1 = class RequestFis
         const company = await this.findCompany.execute(companyId);
         const establishmentNumber = input.establishmentNumber ?? '1';
         const year = new Date().getFullYear();
+        const contingency = input.contingency ?? false;
+        const existing = await this.series.findActiveByType(companyId, input.documentType, contingency);
+        if (existing) {
+            return { series: existing, fromAgt: false };
+        }
         let code;
         let fromAgt = true;
         try {
@@ -51,7 +56,7 @@ let RequestFiscalSeriesUseCase = RequestFiscalSeriesUseCase_1 = class RequestFis
                 establishmentNumber,
                 seriesYear: year,
                 documentType: input.documentType,
-                contingency: input.contingency ?? false,
+                contingency,
             });
             code = result.seriesCode;
         }
@@ -59,7 +64,8 @@ let RequestFiscalSeriesUseCase = RequestFiscalSeriesUseCase_1 = class RequestFis
             if (process.env['NODE_ENV'] === 'production')
                 throw error;
             fromAgt = false;
-            code = `DEV-${input.documentType}${String(year).slice(-2)}`;
+            const suffix = companyId.replace(/-/g, '').slice(0, 8);
+            code = `DEV-${input.documentType}${String(year).slice(-2)}-${suffix}`;
             this.logger.warn(`AGT indisponível — série de desenvolvimento criada: ${code}`);
         }
         const series = fiscal_series_entity_js_1.FiscalSeries.create({

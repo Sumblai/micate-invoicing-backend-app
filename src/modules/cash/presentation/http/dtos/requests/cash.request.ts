@@ -1,5 +1,6 @@
 import {
   IsEnum,
+  IsNotIn,
   IsNumber,
   IsOptional,
   IsString,
@@ -33,6 +34,10 @@ export class CloseCashRegisterDto {
 /** Request — movimentação financeira (despesa/receita/sangria/entrada). */
 export class RegisterCashMovementDto {
   @IsEnum(CashMovementKind)
+  @IsNotIn([CashMovementKind.SALE_IN], {
+    message:
+      'O movimento de venda (SALE_IN) é gerado automaticamente pelo sistema e não pode ser registado manualmente',
+  })
   kind!: CashMovementKind;
 
   @IsNumber({ maxDecimalPlaces: 2 })

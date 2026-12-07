@@ -1,5 +1,6 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { CatalogModule } from '../catalog/catalog.module.js';
+import { SalesModule } from '../sales/sales.module.js';
 import { AdjustStockUseCase } from './application/use-cases/adjust-stock/adjust-stock.use-case.js';
 import { ListStockItemsUseCase } from './application/use-cases/list-stock-items/list-stock-items.use-case.js';
 import { ListStockMovementsUseCase } from './application/use-cases/list-stock-movements/list-stock-movements.use-case.js';
@@ -29,7 +30,7 @@ import { StockPolicy } from './presentation/http/policies/stock.policy.js';
  * Dependências: CatalogModule (validação de produtos).
  */
 @Module({
-  imports: [CatalogModule],
+  imports: [CatalogModule, forwardRef(() => SalesModule)],
   controllers: [StockController],
   providers: [
     // Use cases

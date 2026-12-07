@@ -257,7 +257,8 @@ model FiscalDocument {
   seriesId            String   @map("series_id")
   series              FiscalSeries @relation(fields: [seriesId], references: [id])
   documentType        String   @map("document_type")
-  documentNo          String   @unique @map("document_no")
+  /// Número único por empresa (contribuinte) — formato SAF-T(AO).
+  documentNo          String   @map("document_no")
   /// N - normal; C - correcção de documento rejeitado pela AGT.
   documentStatus      String   @default("N") @map("document_status")
   rejectedDocumentNo  String?  @map("rejected_document_no")
@@ -290,6 +291,7 @@ model FiscalDocument {
   validatedAt         DateTime? @map("validated_at")
   lines               FiscalDocumentLine[]
 
+  @@unique([companyId, documentNo])
   @@index([agtStatus])
   @@index([issuedAt])
   @@map("fiscal_documents")

@@ -134,96 +134,108 @@ export class IssueDocumentUseCase
     }));
     const totals = this.taxCalculator.calculate(taxLines);
 
-    // 3. Série e número sequencial (atribuído pela AGT)
+    // 3–6. Número sequencial, assinatura e persistência. Sob concorrência
+    // (facturação automática × emissão manual) dois documentos podem tentar
+    // alocar o mesmo número da série: a restrição única protege e realocamos
+    // o número — sem saltos, porque o vencedor consome o N em disputa.
     const establishmentNumber = input.establishmentNumber ?? '1';
-    const fiscalSeries = await this.series.findActiveByType(
-      company.id,
-      documentType,
-      false,
-    );
-    if (!fiscalSeries) {
-      throw new FiscalSeriesNotFoundException(documentType);
-    }
-    const { documentNo } = fiscalSeries.allocateDocumentNo();
+    let document: FiscalDocument;
+    for (let attempt = 1; ; attempt++) {
+      const fiscalSeries = await this.series.findActiveByType(
+        company.id,
+        documentType,
+        false,
+      );
+      if (!fiscalSeries) {
+        throw new FiscalSeriesNotFoundException(documentType);
+      }
+      const { documentNo } = fiscalSeries.allocateDocumentNo();
 
-    // 4. Assinatura JWS (chave do emissor) sobre os campos canónicos
-    const documentDate = this.clock.now();
-    const signature = await this.signer.signDocument({
-      documentNo: documentNo.value,
-      taxRegistrationNumber: company.state.vatNumber.value,
-      documentType,
-      documentDate: documentDate.toISOString().slice(0, 10),
-      customerTaxID,
-      customerCountry,
-      companyName: customerName,
-      documentTotals: {
-        taxPayable: totals.taxPayable.toFixed(2),
-        netTotal: totals.netTotal.toFixed(2),
-        grossTotal: totals.grossTotal.toFixed(2),
-      },
-    });
-
-    // 5. Encadeamento de hash (integridade)
-    const previousHash = await this.documents.findLatestHash(companyId);
-    const hash = this.documentHash.compute(
-      {
+      // 4. Assinatura JWS (chave do emissor) sobre os campos canónicos
+      const documentDate = this.clock.now();
+      const signature = await this.signer.signDocument({
         documentNo: documentNo.value,
         taxRegistrationNumber: company.state.vatNumber.value,
         documentType,
-        documentDate: documentDate.toISOString(),
+        documentDate: documentDate.toISOString().slice(0, 10),
         customerTaxID,
         customerCountry,
         companyName: customerName,
+        documentTotals: {
+          taxPayable: totals.taxPayable.toFixed(2),
+          netTotal: totals.netTotal.toFixed(2),
+          grossTotal: totals.grossTotal.toFixed(2),
+        },
+      });
+
+      // 5. Encadeamento de hash (integridade)
+      const previousHash = await this.documents.findLatestHash(companyId);
+      const hash = this.documentHash.compute(
+        {
+          documentNo: documentNo.value,
+          taxRegistrationNumber: company.state.vatNumber.value,
+          documentType,
+          documentDate: documentDate.toISOString(),
+          customerTaxID,
+          customerCountry,
+          companyName: customerName,
+          netTotal: totals.netTotal,
+          taxPayable: totals.taxPayable,
+          grossTotal: totals.grossTotal,
+        },
+        previousHash,
+      );
+
+      // 6. Agregado + persistência transaccional com outbox
+      document = FiscalDocument.issue({
+        id: this.ids.generate(),
+        seriesId: fiscalSeries.id,
+        documentType,
+        documentNo,
+        saleId,
+        companyId: company.id,
+        establishmentNumber,
+        customerTaxID,
+        customerCountry,
+        customerName,
+        documentDate,
+        lines: totals.lines.map((line, index) => ({
+          lineNumber: index + 1,
+          productCode: lines[index].productCode,
+          description: lines[index].description,
+          quantity: line.quantity,
+          unitPrice: line.unitPrice,
+          taxType: 'IVA',
+          taxPercentage: line.taxPercentage,
+          taxExemptionCode: line.taxExemptionCode,
+          taxExemptionReason: line.taxExemptionReason,
+          discountAmount: line.discountAmount,
+          netAmount: line.netAmount,
+          taxAmount: line.taxAmount,
+        })),
         netTotal: totals.netTotal,
         taxPayable: totals.taxPayable,
         grossTotal: totals.grossTotal,
-      },
-      previousHash,
-    );
+        reason: input.reason ?? null,
+        referenceDocumentNo: input.referenceDocumentNo ?? null,
+        previousHash,
+        hash,
+        jwsDocumentSignature: signature,
+        issuanceMode: IssuanceMode.NORMAL,
+      });
 
-    // 6. Agregado + persistência transaccional com outbox
-    const document = FiscalDocument.issue({
-      id: this.ids.generate(),
-      seriesId: fiscalSeries.id,
-      documentType,
-      documentNo,
-      saleId,
-      companyId: company.id,
-      establishmentNumber,
-      customerTaxID,
-      customerCountry,
-      customerName,
-      documentDate,
-      lines: totals.lines.map((line, index) => ({
-        lineNumber: index + 1,
-        productCode: lines[index].productCode,
-        description: lines[index].description,
-        quantity: line.quantity,
-        unitPrice: line.unitPrice,
-        taxType: 'IVA',
-        taxPercentage: line.taxPercentage,
-        taxExemptionCode: line.taxExemptionCode,
-        taxExemptionReason: line.taxExemptionReason,
-        discountAmount: line.discountAmount,
-        netAmount: line.netAmount,
-        taxAmount: line.taxAmount,
-      })),
-      netTotal: totals.netTotal,
-      taxPayable: totals.taxPayable,
-      grossTotal: totals.grossTotal,
-      reason: input.reason ?? null,
-      referenceDocumentNo: input.referenceDocumentNo ?? null,
-      previousHash,
-      hash,
-      jwsDocumentSignature: signature,
-      issuanceMode: IssuanceMode.NORMAL,
-    });
-
-    await this.unitOfWork.runInTransaction(async (ctx) => {
-      await this.documents.save(document, ctx);
-      await this.series.save(fiscalSeries, ctx);
-      await this.outbox.record(document.pullDomainEvents(), ctx);
-    });
+      try {
+        await this.unitOfWork.runInTransaction(async (ctx) => {
+          await this.documents.save(document, ctx);
+          await this.series.save(fiscalSeries, ctx);
+          await this.outbox.record(document.pullDomainEvents(), ctx);
+        });
+        break;
+      } catch (error: unknown) {
+        if (attempt < 3 && isDocumentNoConflict(error)) continue;
+        throw error;
+      }
+    }
 
     return document;
   }
@@ -240,5 +252,15 @@ export class IssueDocumentUseCase
 
 function round2(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+/** Colisão de `fiscal_documents.document_no` (corrida na alocação de números). */
+function isDocumentNoConflict(error: unknown): boolean {
+  const candidate = error as { code?: string; meta?: { constraint?: string } };
+  return (
+    candidate?.code === 'P2002' &&
+    typeof candidate?.meta?.constraint === 'string' &&
+    candidate.meta.constraint.includes('document_no')
+  );
 }
 

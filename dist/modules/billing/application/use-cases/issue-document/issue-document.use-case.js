@@ -108,80 +108,91 @@ let IssueDocumentUseCase = class IssueDocumentUseCase {
         }));
         const totals = this.taxCalculator.calculate(taxLines);
         const establishmentNumber = input.establishmentNumber ?? '1';
-        const fiscalSeries = await this.series.findActiveByType(company.id, documentType, false);
-        if (!fiscalSeries) {
-            throw new fiscal_series_not_found_exception_js_1.FiscalSeriesNotFoundException(documentType);
+        let document;
+        for (let attempt = 1;; attempt++) {
+            const fiscalSeries = await this.series.findActiveByType(company.id, documentType, false);
+            if (!fiscalSeries) {
+                throw new fiscal_series_not_found_exception_js_1.FiscalSeriesNotFoundException(documentType);
+            }
+            const { documentNo } = fiscalSeries.allocateDocumentNo();
+            const documentDate = this.clock.now();
+            const signature = await this.signer.signDocument({
+                documentNo: documentNo.value,
+                taxRegistrationNumber: company.state.vatNumber.value,
+                documentType,
+                documentDate: documentDate.toISOString().slice(0, 10),
+                customerTaxID,
+                customerCountry,
+                companyName: customerName,
+                documentTotals: {
+                    taxPayable: totals.taxPayable.toFixed(2),
+                    netTotal: totals.netTotal.toFixed(2),
+                    grossTotal: totals.grossTotal.toFixed(2),
+                },
+            });
+            const previousHash = await this.documents.findLatestHash(companyId);
+            const hash = this.documentHash.compute({
+                documentNo: documentNo.value,
+                taxRegistrationNumber: company.state.vatNumber.value,
+                documentType,
+                documentDate: documentDate.toISOString(),
+                customerTaxID,
+                customerCountry,
+                companyName: customerName,
+                netTotal: totals.netTotal,
+                taxPayable: totals.taxPayable,
+                grossTotal: totals.grossTotal,
+            }, previousHash);
+            document = fiscal_document_entity_js_1.FiscalDocument.issue({
+                id: this.ids.generate(),
+                seriesId: fiscalSeries.id,
+                documentType,
+                documentNo,
+                saleId,
+                companyId: company.id,
+                establishmentNumber,
+                customerTaxID,
+                customerCountry,
+                customerName,
+                documentDate,
+                lines: totals.lines.map((line, index) => ({
+                    lineNumber: index + 1,
+                    productCode: lines[index].productCode,
+                    description: lines[index].description,
+                    quantity: line.quantity,
+                    unitPrice: line.unitPrice,
+                    taxType: 'IVA',
+                    taxPercentage: line.taxPercentage,
+                    taxExemptionCode: line.taxExemptionCode,
+                    taxExemptionReason: line.taxExemptionReason,
+                    discountAmount: line.discountAmount,
+                    netAmount: line.netAmount,
+                    taxAmount: line.taxAmount,
+                })),
+                netTotal: totals.netTotal,
+                taxPayable: totals.taxPayable,
+                grossTotal: totals.grossTotal,
+                reason: input.reason ?? null,
+                referenceDocumentNo: input.referenceDocumentNo ?? null,
+                previousHash,
+                hash,
+                jwsDocumentSignature: signature,
+                issuanceMode: document_type_enum_js_1.IssuanceMode.NORMAL,
+            });
+            try {
+                await this.unitOfWork.runInTransaction(async (ctx) => {
+                    await this.documents.save(document, ctx);
+                    await this.series.save(fiscalSeries, ctx);
+                    await this.outbox.record(document.pullDomainEvents(), ctx);
+                });
+                break;
+            }
+            catch (error) {
+                if (attempt < 3 && isDocumentNoConflict(error))
+                    continue;
+                throw error;
+            }
         }
-        const { documentNo } = fiscalSeries.allocateDocumentNo();
-        const documentDate = this.clock.now();
-        const signature = await this.signer.signDocument({
-            documentNo: documentNo.value,
-            taxRegistrationNumber: company.state.vatNumber.value,
-            documentType,
-            documentDate: documentDate.toISOString().slice(0, 10),
-            customerTaxID,
-            customerCountry,
-            companyName: customerName,
-            documentTotals: {
-                taxPayable: totals.taxPayable.toFixed(2),
-                netTotal: totals.netTotal.toFixed(2),
-                grossTotal: totals.grossTotal.toFixed(2),
-            },
-        });
-        const previousHash = await this.documents.findLatestHash(companyId);
-        const hash = this.documentHash.compute({
-            documentNo: documentNo.value,
-            taxRegistrationNumber: company.state.vatNumber.value,
-            documentType,
-            documentDate: documentDate.toISOString(),
-            customerTaxID,
-            customerCountry,
-            companyName: customerName,
-            netTotal: totals.netTotal,
-            taxPayable: totals.taxPayable,
-            grossTotal: totals.grossTotal,
-        }, previousHash);
-        const document = fiscal_document_entity_js_1.FiscalDocument.issue({
-            id: this.ids.generate(),
-            seriesId: fiscalSeries.id,
-            documentType,
-            documentNo,
-            saleId,
-            companyId: company.id,
-            establishmentNumber,
-            customerTaxID,
-            customerCountry,
-            customerName,
-            documentDate,
-            lines: totals.lines.map((line, index) => ({
-                lineNumber: index + 1,
-                productCode: lines[index].productCode,
-                description: lines[index].description,
-                quantity: line.quantity,
-                unitPrice: line.unitPrice,
-                taxType: 'IVA',
-                taxPercentage: line.taxPercentage,
-                taxExemptionCode: line.taxExemptionCode,
-                taxExemptionReason: line.taxExemptionReason,
-                discountAmount: line.discountAmount,
-                netAmount: line.netAmount,
-                taxAmount: line.taxAmount,
-            })),
-            netTotal: totals.netTotal,
-            taxPayable: totals.taxPayable,
-            grossTotal: totals.grossTotal,
-            reason: input.reason ?? null,
-            referenceDocumentNo: input.referenceDocumentNo ?? null,
-            previousHash,
-            hash,
-            jwsDocumentSignature: signature,
-            issuanceMode: document_type_enum_js_1.IssuanceMode.NORMAL,
-        });
-        await this.unitOfWork.runInTransaction(async (ctx) => {
-            await this.documents.save(document, ctx);
-            await this.series.save(fiscalSeries, ctx);
-            await this.outbox.record(document.pullDomainEvents(), ctx);
-        });
         return document;
     }
     ensureAgtNotBlocked() {
@@ -212,5 +223,11 @@ exports.IssueDocumentUseCase = IssueDocumentUseCase = __decorate([
 ], IssueDocumentUseCase);
 function round2(value) {
     return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+function isDocumentNoConflict(error) {
+    const candidate = error;
+    return (candidate?.code === 'P2002' &&
+        typeof candidate?.meta?.constraint === 'string' &&
+        candidate.meta.constraint.includes('document_no'));
 }
 //# sourceMappingURL=issue-document.use-case.js.map

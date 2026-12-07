@@ -9,6 +9,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.StockModule = void 0;
 const common_1 = require("@nestjs/common");
 const catalog_module_js_1 = require("../catalog/catalog.module.js");
+const sales_module_js_1 = require("../sales/sales.module.js");
 const adjust_stock_use_case_js_1 = require("./application/use-cases/adjust-stock/adjust-stock.use-case.js");
 const list_stock_items_use_case_js_1 = require("./application/use-cases/list-stock-items/list-stock-items.use-case.js");
 const list_stock_movements_use_case_js_1 = require("./application/use-cases/list-stock-movements/list-stock-movements.use-case.js");
@@ -26,7 +27,7 @@ let StockModule = class StockModule {
 exports.StockModule = StockModule;
 exports.StockModule = StockModule = __decorate([
     (0, common_1.Module)({
-        imports: [catalog_module_js_1.CatalogModule],
+        imports: [catalog_module_js_1.CatalogModule, (0, common_1.forwardRef)(() => sales_module_js_1.SalesModule)],
         controllers: [stock_controller_js_1.StockController],
         providers: [
             register_stock_movement_use_case_js_1.RegisterStockMovementUseCase,

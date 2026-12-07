@@ -27,8 +27,10 @@ export interface RequestFiscalSeriesResult {
  * DE 683/25 art. 4.º: as séries são geradas pela AGT).
  *
  * Fallback de desenvolvimento: sem comunicação com a AGT e fora de
- * produção, cria uma série local "DEV-<tipo><ano>" para permitir o
- * desenvolvimento do motor fiscal.
+ * produção, cria uma série local "DEV-<tipo><ano>-<sufixo da empresa>"
+ * para permitir o desenvolvimento do motor fiscal. O sufixo torna o
+ * código único entre empresas (o número do documento é único por
+ * contribuinte, não globalmente).
  */
 @Injectable()
 export class RequestFiscalSeriesUseCase
@@ -53,6 +55,18 @@ export class RequestFiscalSeriesUseCase
     const company = await this.findCompany.execute(companyId);
     const establishmentNumber = input.establishmentNumber ?? '1';
     const year = new Date().getFullYear();
+    const contingency = input.contingency ?? false;
+
+    // Idempotência: se já existe série activa para o tipo/contingência,
+    // devolve-a em vez de duplicar (cliques repetidos, reentregas).
+    const existing = await this.series.findActiveByType(
+      companyId,
+      input.documentType,
+      contingency,
+    );
+    if (existing) {
+      return { series: existing, fromAgt: false };
+    }
 
     let code: string;
     let fromAgt = true;
@@ -62,13 +76,16 @@ export class RequestFiscalSeriesUseCase
         establishmentNumber,
         seriesYear: year,
         documentType: input.documentType,
-        contingency: input.contingency ?? false,
+        contingency,
       });
       code = result.seriesCode;
     } catch (error: unknown) {
       if (process.env['NODE_ENV'] === 'production') throw error;
       fromAgt = false;
-      code = `DEV-${input.documentType}${String(year).slice(-2)}`;
+      // Sufixo da empresa: o código tem de ser único entre empresas —
+      // o documentNo ("<tipo> <código>/<nº>") colide caso contrário.
+      const suffix = companyId.replace(/-/g, '').slice(0, 8);
+      code = `DEV-${input.documentType}${String(year).slice(-2)}-${suffix}`;
       this.logger.warn(
         `AGT indisponível — série de desenvolvimento criada: ${code}`,
       );

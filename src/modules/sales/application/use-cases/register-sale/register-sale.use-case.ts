@@ -17,6 +17,13 @@ import {
   InsufficientStockException,
   type StockItemRepository,
 } from '../../../../stock/index.js';
+// Imports directos dos ficheiros-fonte (evitar o barril cash/index, que cria
+// um ciclo de módulos ao importar o sales).
+import { CashRegisterNotOpenException } from '../../../../cash/domain/exceptions/cash.exceptions.js';
+import {
+  CASH_REGISTER_REPOSITORY,
+  type CashRegisterRepository,
+} from '../../../../cash/domain/repositories/cash.repository.js';
 import { Sale } from '../../../domain/entities/sale.entity.js';
 import { SaleNotFoundException } from '../../../domain/exceptions/sale-not-found.exception.js';
 import {
@@ -42,6 +49,8 @@ export class RegisterSaleUseCase implements UseCase<RegisterSaleInput, Sale> {
     @Inject(PRODUCT_REPOSITORY) private readonly products: ProductRepository,
     @Inject(STOCK_ITEM_REPOSITORY)
     private readonly stockItems: StockItemRepository,
+    @Inject(CASH_REGISTER_REPOSITORY)
+    private readonly cashRegisters: CashRegisterRepository,
     @Inject(UNIT_OF_WORK_PORT) private readonly unitOfWork: UnitOfWorkPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
     @Inject(ID_GENERATOR_PORT) private readonly ids: IdGeneratorPort,
@@ -50,6 +59,17 @@ export class RegisterSaleUseCase implements UseCase<RegisterSaleInput, Sale> {
 
   async execute(input: RegisterSaleInput): Promise<Sale> {
     const companyId = this.context.requireUser().companyId;
+
+    // Regra de negócio: vendas exigem caixa aberto. O turno (caixa) garante a
+    // reconciliação do numerário no fecho — sem caixa, o movimento SALE_IN
+    // ficaria fora de qualquer turno e o fecho não bateria certo.
+    const openRegister = await this.cashRegisters.findOpen(companyId);
+    if (!openRegister) {
+      throw new CashRegisterNotOpenException(
+        'Não é possível registar vendas com o caixa fechado — abra o caixa primeiro',
+      );
+    }
+
     const lines: Array<{
       productId: string;
       productCode: string;

@@ -20,6 +20,8 @@ const outbox_port_js_1 = require("../../../../../core/application/ports/outbox.p
 const unit_of_work_port_js_1 = require("../../../../../core/application/ports/unit-of-work.port.js");
 const index_js_1 = require("../../../../catalog/index.js");
 const index_js_2 = require("../../../../stock/index.js");
+const cash_exceptions_js_1 = require("../../../../cash/domain/exceptions/cash.exceptions.js");
+const cash_repository_js_1 = require("../../../../cash/domain/repositories/cash.repository.js");
 const sale_entity_js_1 = require("../../../domain/entities/sale.entity.js");
 const sale_not_found_exception_js_1 = require("../../../domain/exceptions/sale-not-found.exception.js");
 const sale_repository_js_1 = require("../../../domain/repositories/sale.repository.js");
@@ -27,14 +29,16 @@ let RegisterSaleUseCase = class RegisterSaleUseCase {
     sales;
     products;
     stockItems;
+    cashRegisters;
     unitOfWork;
     outbox;
     ids;
     context;
-    constructor(sales, products, stockItems, unitOfWork, outbox, ids, context) {
+    constructor(sales, products, stockItems, cashRegisters, unitOfWork, outbox, ids, context) {
         this.sales = sales;
         this.products = products;
         this.stockItems = stockItems;
+        this.cashRegisters = cashRegisters;
         this.unitOfWork = unitOfWork;
         this.outbox = outbox;
         this.ids = ids;
@@ -42,6 +46,10 @@ let RegisterSaleUseCase = class RegisterSaleUseCase {
     }
     async execute(input) {
         const companyId = this.context.requireUser().companyId;
+        const openRegister = await this.cashRegisters.findOpen(companyId);
+        if (!openRegister) {
+            throw new cash_exceptions_js_1.CashRegisterNotOpenException('Não é possível registar vendas com o caixa fechado — abra o caixa primeiro');
+        }
         const lines = [];
         for (const line of input.lines) {
             const product = await this.products.findById(line.productId, companyId);
@@ -86,9 +94,10 @@ exports.RegisterSaleUseCase = RegisterSaleUseCase = __decorate([
     __param(0, (0, common_1.Inject)(sale_repository_js_1.SALE_REPOSITORY)),
     __param(1, (0, common_1.Inject)(index_js_1.PRODUCT_REPOSITORY)),
     __param(2, (0, common_1.Inject)(index_js_2.STOCK_ITEM_REPOSITORY)),
-    __param(3, (0, common_1.Inject)(unit_of_work_port_js_1.UNIT_OF_WORK_PORT)),
-    __param(4, (0, common_1.Inject)(outbox_port_js_1.OUTBOX_PORT)),
-    __param(5, (0, common_1.Inject)(id_generator_port_js_1.ID_GENERATOR_PORT)),
-    __metadata("design:paramtypes", [Object, Object, Object, Object, Object, Object, authentication_1.AuthenticationContext])
+    __param(3, (0, common_1.Inject)(cash_repository_js_1.CASH_REGISTER_REPOSITORY)),
+    __param(4, (0, common_1.Inject)(unit_of_work_port_js_1.UNIT_OF_WORK_PORT)),
+    __param(5, (0, common_1.Inject)(outbox_port_js_1.OUTBOX_PORT)),
+    __param(6, (0, common_1.Inject)(id_generator_port_js_1.ID_GENERATOR_PORT)),
+    __metadata("design:paramtypes", [Object, Object, Object, Object, Object, Object, Object, authentication_1.AuthenticationContext])
 ], RegisterSaleUseCase);
 //# sourceMappingURL=register-sale.use-case.js.map

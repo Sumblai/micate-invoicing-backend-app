@@ -50,6 +50,9 @@ class RegisterCashMovementDto {
 exports.RegisterCashMovementDto = RegisterCashMovementDto;
 __decorate([
     (0, class_validator_1.IsEnum)(cash_movement_kind_enum_js_1.CashMovementKind),
+    (0, class_validator_1.IsNotIn)([cash_movement_kind_enum_js_1.CashMovementKind.SALE_IN], {
+        message: 'O movimento de venda (SALE_IN) é gerado automaticamente pelo sistema e não pode ser registado manualmente',
+    }),
     __metadata("design:type", String)
 ], RegisterCashMovementDto.prototype, "kind", void 0);
 __decorate([

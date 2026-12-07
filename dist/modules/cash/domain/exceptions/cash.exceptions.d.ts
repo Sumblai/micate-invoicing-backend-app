@@ -9,7 +9,7 @@ export declare class CashRegisterAlreadyOpenException extends DomainException {
 }
 export declare class CashRegisterNotOpenException extends DomainException {
     readonly code = "CASH_REGISTER_NOT_OPEN";
-    constructor();
+    constructor(message?: string);
 }
 export declare class InvalidCashMovementException extends DomainException {
     readonly code = "INVALID_CASH_MOVEMENT";

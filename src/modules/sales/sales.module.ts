@@ -1,4 +1,5 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
+import { CashModule } from '../cash/cash.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { StockModule } from '../stock/stock.module.js';
 import { CancelSaleUseCase } from './application/use-cases/cancel-sale/cancel-sale.use-case.js';
@@ -28,7 +29,7 @@ import { SalePolicy } from './presentation/http/policies/sale.policy.js';
  * via evento SaleRegistered (SaleStockHandler no módulo stock).
  */
 @Module({
-  imports: [CatalogModule, StockModule],
+  imports: [CatalogModule, forwardRef(() => StockModule), forwardRef(() => CashModule)],
   controllers: [SalesController],
   providers: [
     // Use cases

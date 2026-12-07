@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { SalesModule } from '../sales/sales.module.js';
 import { CloseCashRegisterUseCase } from './application/use-cases/close-cash-register/close-cash-register.use-case.js';
 import { GetCashSummaryUseCase } from './application/use-cases/get-cash-summary/get-cash-summary.use-case.js';
@@ -26,7 +26,7 @@ import { CashPolicy } from './presentation/http/policies/cash.policy.js';
  * - presentation/  → http/ (controller, dtos class-validator, policy)
  */
 @Module({
-  imports: [SalesModule],
+  imports: [forwardRef(() => SalesModule)],
   controllers: [CashController],
   providers: [
     // Use cases
@@ -48,6 +48,8 @@ import { CashPolicy } from './presentation/http/policies/cash.policy.js';
     RegisterCashMovementUseCase,
     ListCashMovementsUseCase,
     GetCashSummaryUseCase,
+    // Repositório exportado para o módulo Sales (regra: venda exige caixa aberto).
+    CashRegisterRepositoryProvider,
   ],
 })
 export class CashModule {}
