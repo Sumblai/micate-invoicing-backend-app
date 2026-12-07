@@ -1,24 +1,24 @@
-# Fly.io — Micate backend
-# Região: Joanesburgo (jnb) — a mais próxima de Angola.
-# Alternativas: fra (Frankfurt) ou lhr (Londres).
-app = "micate-invoicing-backend-app"
-primary_region = "jnb"
+# fly.toml app configuration file generated for micate-invoicing-backend-app on 2026-12-07T10:55:19Z
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'micate-invoicing-backend-app'
+primary_region = 'jnb'
 
 [build]
-
 [env]
-  PORT = "8080"
-  NODE_ENV = "production"
+  NODE_ENV = 'production'
+  PORT = '8080'
 
 [http_service]
   internal_port = 8080
   force_https = true
-  # O backend tem processadores (outbox, AGT) — tem de estar sempre ligado.
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = true
   min_machines_running = 1
 
 [[vm]]
-  memory = "512MB"
-  cpu_kind = "shared"
+  memory = '512MB'
+  cpu_kind = 'shared'
   cpus = 1
