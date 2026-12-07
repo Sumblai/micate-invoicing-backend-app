@@ -25,6 +25,7 @@ import {
   type DocumentSigner,
 } from '../../interfaces/generator-ports.interface.js';
 import { FiscalDocument } from '../../../domain/entities/fiscal-document.entity.js';
+import { FiscalSeries } from '../../../domain/entities/fiscal-series.entity.js';
 import { IssuanceMode } from '../../../domain/enums/document-type.enum.js';
 import { AgtCommunicationBlockedException } from '../../../domain/exceptions/agt-communication-blocked.exception.js';
 import { FiscalSeriesNotFoundException } from '../../../domain/exceptions/fiscal-series-not-found.exception.js';
@@ -141,13 +142,32 @@ export class IssueDocumentUseCase
     const establishmentNumber = input.establishmentNumber ?? '1';
     let document: FiscalDocument;
     for (let attempt = 1; ; attempt++) {
-      const fiscalSeries = await this.series.findActiveByType(
+      let fiscalSeries = await this.series.findActiveByType(
         company.id,
         documentType,
         false,
       );
       if (!fiscalSeries) {
-        throw new FiscalSeriesNotFoundException(documentType);
+        // Fallback de desenvolvimento: sem credenciais AGT, cria a série DEV
+        // automaticamente — toda a venda gera factura mesmo sem série pedida.
+        // Com credenciais AGT em produção, a série tem de ser oficial.
+        const hasAgtCredentials = Boolean(
+          process.env['AGT_USERNAME'] && process.env['AGT_PASSWORD'],
+        );
+        if (process.env['NODE_ENV'] === 'production' && hasAgtCredentials) {
+          throw new FiscalSeriesNotFoundException(documentType);
+        }
+        const suffix = companyId.replace(/-/g, '').slice(0, 8);
+        const code = `DEV-${documentType}${String(
+          this.clock.now().getFullYear(),
+        ).slice(-2)}-${suffix}`;
+        fiscalSeries = FiscalSeries.create({
+          id: this.ids.generate(),
+          companyId: company.id,
+          establishmentNumber,
+          documentType,
+          code,
+        });
       }
       const { documentNo } = fiscalSeries.allocateDocumentNo();
 
@@ -254,13 +274,14 @@ function round2(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
-/** Colisão de `fiscal_documents.document_no` (corrida na alocação de números). */
+/**
+ * Colisões de unicidade na emissão (corridas na alocação de números ou na
+ * criação da série DEV) — o retry realoca/reencontra sem saltos.
+ */
 function isDocumentNoConflict(error: unknown): boolean {
   const candidate = error as { code?: string; meta?: { constraint?: string } };
-  return (
-    candidate?.code === 'P2002' &&
-    typeof candidate?.meta?.constraint === 'string' &&
-    candidate.meta.constraint.includes('document_no')
-  );
+  if (candidate?.code !== 'P2002') return false;
+  const constraint = candidate?.meta?.constraint ?? '';
+  return constraint.includes('document_no') || constraint.includes('fiscal_series');
 }
 
