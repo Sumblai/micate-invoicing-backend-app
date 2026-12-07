@@ -20,4 +20,4 @@ ENV PORT=8080
 EXPOSE 8080
 
 # Garante o schema na BD e arranca o servidor (processadores incluídos)
-CMD ["sh", "-c", "pnpm exec prisma db push --skip-generate && node dist/main.js"]
+CMD ["sh", "-c", "pnpm exec prisma db push && node dist/main.js"]
