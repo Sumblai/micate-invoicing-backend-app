@@ -21,6 +21,7 @@ async function bootstrap() {
   // Encerramento gracioso (fecha BD e workers a pedido do orquestrador).
   app.enableShutdownHooks();
 
-  await app.listen(process.env.PORT ?? 3006);
+  // 0.0.0.0 explícito — obrigatório em containers (Fly.io, Docker).
+  await app.listen(Number(process.env.PORT ?? 3006), '0.0.0.0');
 }
 void bootstrap();
